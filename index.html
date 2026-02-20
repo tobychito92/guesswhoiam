@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>猜猜我是誰 - 香港派對版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@900&display=swap');
+        
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            touch-action: manipulation;
+            overflow: hidden;
+            background-color: #000000;
+        }
+
+        .card-gradient {
+            background: linear-gradient(135deg, #2563eb 0%, #7c3aed 100%);
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.9); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .animate-pop {
+            animation: fadeIn 0.2s ease-out;
+        }
+
+        #target-word {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100vw;
+            height: 80vh;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: clip;
+            padding: 0 5vw;
+        }
+
+        .controls-layer {
+            z-index: 50;
+        }
+
+        .click-layer {
+            z-index: 20;
+        }
+    </style>
+</head>
+<body class="text-white">
+
+    <!-- 初始選單介面 -->
+    <div id="setup-screen" class="fixed inset-0 z-[100] flex flex-col items-center p-6 bg-slate-900 overflow-y-auto">
+        <h1 class="text-4xl font-black mt-8 mb-2 text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-indigo-500">猜猜我是誰</h1>
+        <p class="text-slate-400 mb-8 text-center">揀好類別，將電話貼喺額頭面向朋友</p>
+        
+        <div class="grid grid-cols-2 gap-4 w-full max-w-md pb-12">
+            <button onclick="startGame('celebrity')" class="card-gradient p-4 rounded-2xl shadow-lg flex flex-col items-center justify-center aspect-square active:scale-95 transition-transform">
+                <span class="text-3xl mb-1">🎤</span>
+                <span class="font-bold text-sm">香港名人</span>
+            </button>
+            <button onclick="startGame('fiction')" class="bg-emerald-500 p-4 rounded-2xl shadow-lg flex flex-col items-center justify-center aspect-square active:scale-95 transition-transform">
+                <span class="text-3xl mb-1">🦄</span>
+                <span class="font-bold text-sm">虛擬角色</span>
+            </button>
+            <button onclick="startGame('animal')" class="bg-orange-500 p-4 rounded-2xl shadow-lg flex flex-col items-center justify-center aspect-square active:scale-95 transition-transform">
+                <span class="text-3xl mb-1">🦁</span>
+                <span class="font-bold text-sm">動物</span>
+            </button>
+            <button onclick="startGame('food')" class="bg-rose-600 p-4 rounded-2xl shadow-lg flex flex-col items-center justify-center aspect-square active:scale-95 transition-transform">
+                <span class="text-3xl mb-1">🥟</span>
+                <span class="font-bold text-sm">香港美食</span>
+            </button>
+            <button onclick="startGame('daily')" class="bg-blue-500 p-4 rounded-2xl shadow-lg flex flex-col items-center justify-center aspect-square active:scale-95 transition-transform">
+                <span class="text-3xl mb-1">📱</span>
+                <span class="font-bold text-sm">生活用品</span>
+            </button>
+            <button onclick="startGame('transport')" class="bg-teal-600 p-4 rounded-2xl shadow-lg flex flex-col items-center justify-center aspect-square active:scale-95 transition-transform">
+                <span class="text-3xl mb-1">⛴️</span>
+                <span class="font-bold text-sm">交通工具</span>
+            </button>
+            <button onclick="startGame('landmark')" class="bg-amber-600 p-4 rounded-2xl shadow-lg flex flex-col items-center justify-center aspect-square active:scale-95 transition-transform">
+                <span class="text-3xl mb-1">⛰️</span>
+                <span class="font-bold text-sm">香港地標</span>
+            </button>
+            <button onclick="startGame('mixed')" class="bg-slate-700 p-4 rounded-2xl shadow-lg flex flex-col items-center justify-center aspect-square active:scale-95 transition-transform">
+                <span class="text-3xl mb-1">🎲</span>
+                <span class="font-bold text-sm">隨機混合</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- 遊戲進行介面 -->
+    <div id="game-screen" class="fixed inset-0 hidden flex flex-col items-center justify-center bg-black">
+        <div class="controls-layer absolute top-4 left-0 right-0 px-6 flex justify-between items-center opacity-40">
+            <button onclick="exitGame(event)" class="text-sm bg-white/30 px-4 py-2 rounded-full text-white font-bold pointer-events-auto">離開</button>
+            <span id="category-label" class="text-sm font-bold"></span>
+        </div>
+
+        <div id="card-display" class="w-full h-full flex items-center justify-center text-center">
+            <div id="countdown" class="text-5xl font-black text-yellow-400 hidden">準備下一題...</div>
+            <div id="word-box" class="animate-pop w-full h-full flex items-center justify-center">
+                <h2 id="target-word" class="font-black"></h2>
+            </div>
+        </div>
+
+        <div class="click-layer absolute inset-0" onclick="nextWord()"></div>
+    </div>
+
+    <script>
+        const database = {
+            celebrity: [
+                "姜濤", "周潤發", "劉德華", "古天樂", "李嘉誠", "周星馳", "張敬軒", "林家謙", "鄭秀文", "汪明荃",
+                "何詩蓓", "張家朗", "炎明熹", "美斯", "C朗", "特朗普", "李小龍", "成龍", "梅艷芳", "張國榮",
+                "陳奕迅", "謝霆鋒", "容祖兒", "黎明", "郭富城", "張學友", "曾志偉", "黃子華", "林海峰", "葛民輝",
+                "盧瀚霆", "呂爵安", "陳卓賢", "江熚生", "柳應廷", "楊千嬅", "古巨基", "側田", "鄧紫棋", "李克勤",
+                "林子祥", "葉蒨文", "譚詠麟", "徐小鳳", "薛家燕", "羅蘭", "劉青雲", "梁朝偉", "張曼玉", "劉嘉玲",
+                "甄子丹", "吳君如", "毛舜筠", "許冠文", "許冠傑", "王菲", "那英", "莫文蔚", "舒淇", "張柏芝",
+                "謝安琪", "張繼聰", "王祖藍", "李思捷", "阮兆祥", "林盛斌", "陸永", "C君", "鄭裕玲", "森美",
+                "小儀", "李佳芯", "黃翠如", "唐詩詠", "馬國明", "陳豪", "黎耀祥", "胡定欣", "佘詩曼", "鍾嘉欣",
+                "李小鵬", "李寧", "姚明", "科比", "佐敦", "碧咸", "內馬爾", "姆巴佩", "馬斯克", "朱克伯格",
+                "習近平", "拜登", "普京", "林鄭月娥", "李家超", "陳茂波", "鄧炳強", "葉劉淑儀", "曾俊華", "沈振盈"
+            ],
+            fiction: [
+                "麥兜", "多啦A夢", "比卡超", "蠟筆小新", "哈利波特", "蜘蛛俠", "蝙蝠俠", "鋼鐵俠", "愛莎", "路飛",
+                "鳴人", "瑪利歐", "海綿寶寶", "胡迪", "超人", "壞蛋獎門人", "大雄", "胖虎", "小夫", "靜香",
+                "櫻桃小丸子", "美少女戰士", "孫悟空", "比達", "路比", "卡比獸", "噴火龍", "伊布", "米奇老鼠", "唐老鴨",
+                "白雪公主", "灰姑娘", "花木蘭", "史迪仔", "毛毛", "大眼仔", "巴斯光年", "三眼仔", "勞蘇", "閃電王麥坤",
+                "尤達大師", "黑武士", "鐵甲奇俠", "美國隊長", "雷神", "變形俠醫", "黑寡婦", "奇異博士", "死侍", "小丑",
+                "神奇女俠", "閃電俠", "哥斯拉", "金剛", "變形金剛", "擎天柱", "威震天", "叮噹", "Q太郎", "忍者小靈精",
+                "小忌廉", "百變小櫻", "基路仔", "名偵探柯南", "金田一", "進擊的巨人", "炭治郎", "禰豆子", "五條悟", "路人超能100",
+                "阿童木", "黑傑克", "怪醫秦博士", "亂馬", "犬夜叉", "殺生丸", "比嘉超", "喵喵怪", "波波球", "可達鴨",
+                "柯柏文", "密卡登", "大黃蜂", "跳跳虎", "維尼熊", "豬仔", "史諾比", "查理布朗", "加菲貓", "歐弟",
+                "蛋黃哥", "Hello Kitty", "布甸狗", "玉桂狗", "Kuromi", "My Melody", "龍貓", "無臉男", "波兒", "哈爾"
+            ],
+            animal: [
+                "長頸鹿", "象", "企鵝", "獅子", "樹熊", "袋鼠", "河馬", "草泥馬", "大熊貓", "貓頭鷹",
+                "海豚", "變色龍", "章魚", "北極熊", "柴犬", "野豬", "老虎", "豹", "斑馬", "犀牛",
+                "大猩猩", "黑猩猩", "猴子", "狐檬", "土撥鼠", "松鼠", "兔子", "倉鼠", "天竺鼠", "刺蝟",
+                "孔雀", "火烈鳥", "鸚鵡", "老鷹", "企鵝", "鴕鳥", "鴨子", "天鵝", "烏鴉", "麻雀",
+                "鯨魚", "鯊魚", "殺人鯨", "海獅", "海豹", "海象", "海馬", "水母", "海星", "螃蟹",
+                "龍蝦", "蝦", "烏龜", "鱷魚", "蛇", "蜥蜴", "青蛙", "蟾蜍", "大鯢", "壁虎",
+                "蜜蜂", "蝴蝶", "蜻蜓", "螢火蟲", "甲蟲", "蟑螂", "蚊子", "蒼蠅", "蜘蛛", "蠍子",
+                "馬", "牛", "羊", "豬", "雞", "鴨", "鵝", "火雞", "駱駝", "鹿",
+                "獵豹", "豺狼", "北極狐", "浣熊", "臭鼬", "水獺", "鴨嘴獸", "考拉", "食蟻獸", "犰狳",
+                "螢光魚", "金魚", "錦鯉", "鬥魚", "熱帶魚", "小丑魚", "魔鬼魚", "鰻魚", "劍魚", "翻車魚"
+            ],
+            food: [
+                "雞蛋仔", "菠蘿油", "雲吞麵", "乾炒牛河", "燒鵝飯", "咖喱魚蛋", "凍檸茶", "紅豆冰", "絲襪奶茶", "格仔餅",
+                "西多士", "點心", "蝦餃", "燒賣", "碗仔翅", "煎釀三寶", "車仔麵", "餐蛋麵", "牛腩河", "腸粉",
+                "炸兩", "生滾粥", "煲仔飯", "豬骨煲", "避風塘炒蟹", "糖醋排骨", "咕嚕肉", "揚州炒飯", "鹹魚雞粒炒飯", "星洲炒米",
+                "豉油王炒麵", "瑞士雞翼", "紅豆沙", "芝麻糊", "腐竹蛋糖水", "楊枝甘露", "豆腐花", "芒果班戟", "葡撻", "奶皇包",
+                "叉燒包", "流沙包", "糯米雞", "鳳爪", "排骨", "牛劄", "馬拉糕", "蛋撻", "老婆餅", "雞仔餅",
+                "砵仔糕", "白糖糕", "糖蔥餅", "龍鬚糖", "飛機欖", "魚肉燒賣", "牛雜", "滷水墨魚", "生菜魚肉", "碗仔翅",
+                "炸豬大腸", "牛雜河", "豬潤麵", "番茄牛肉麵", "沙嗲牛肉麵", "豬扒包", "厚多士", "奶油多", "奶醬多", "油占多",
+                "鴛鴦", "好立克", "阿華田", "檸樂煲薑", "鹹檸七", "利賓納", "忌廉溝鮮奶", "維他奶", "陽光檸檬茶", "出前一丁",
+                "營多炒麵", "合味道", "媽咪麵", "藍罐曲奇", "金莎巧克力", "珍珍薯片", "卡樂B薯條", "欣欣杯", "大白兔奶糖", "瑞士糖",
+                "漢堡包", "薯條", "炸雞", "薄餅", "壽司", "刺身", "拉麵", "咖喱飯", "牛扒", "意粉"
+            ],
+            daily: [
+                "智能電話", "風筒", "馬桶", "垃圾桶", "熱水煲", "手提電腦", "廁紙", "滅火筒", "電風扇", "微波爐",
+                "牙刷", "口罩", "雨傘", "尿袋", "磅", "抽濕機", "八達通", "身份證", "回鄉證", "護照",
+                "鎖匙", "銀包", "信用咭", "耳機", "充電線", "平板電腦", "電視遙控", "空調遙控", "數碼相機", "腳架",
+                "手錶", "眼鏡", "隱形眼鏡", "太陽眼鏡", "指甲鉗", "剃鬚刀", "梳", "鏡", "化妝品", "香水",
+                "洗頭水", "沐浴露", "牙膏", "洗手液", "洗衣粉", "洗潔精", "漂白水", "地拖", "掃把", "吸塵機",
+                "電飯煲", "平底鑊", "砧板", "菜刀", "餐具", "筷子", "羹", "叉", "杯", "保溫瓶",
+                "床單", "枕頭", "棉被", "窗簾", "衣架", "夾乸", "燙斗", "針線盒", "膠布", "藥箱",
+                "筆記本", "原子筆", "鉛筆", "擦膠", "釘書機", "膠紙", "剪刀", "美工刀", "計算機", "文件夾",
+                "背囊", "手袋", "環保袋", "行李箱", "雨衣", "水靴", "暖手蛋", "電暖毯", "乾電池", "電插座",
+                "保鮮紙", "錫紙", "垃圾袋", "百潔布", "鋼絲刷", "水龍頭", "燈泡", "手電筒", "溫度計", "血壓計"
+            ],
+            transport: [
+                "地鐵", "叮叮車", "天星小輪", "巴士", "的士", "小巴", "直升機", "飛機", "郵輪", "太空船",
+                "潛水艇", "救護車", "消防車", "警車", "纜車", "輕鐵", "紅VAN", "綠VAN", "貨櫃車", "貨車",
+                "吊車", "校巴", "邨巴", "旅遊巴", "電單車", "單車", "滑板車", "平衡車", "滾軸溜冰", "帆船",
+                "快艇", "獨木舟", "舢舨", "噴射船", "大飛", "拖船", "渡輪", "私人飛機", "熱氣球", "滑翔傘",
+                "火車", "高鐵", "磁懸浮列車", "電車", "無軌電車", "纜索鐵路", "扶手電梯", "升降機", "魔毯", "馬車",
+                "人力車", "三輪車", "垃圾車", "灑水車", "混凝土機", "吊臂車", "推土機", "壓路機", "收割機", "拖拉機",
+                "油罐車", "掃街車", "吸糞車", "靈車", "運鈔車", "越野車", "開篷車", "跑車", "豪華轎車", "房車",
+                "SUV", "MPV", "小販車", "購物車", "嬰兒車", "輪椅", "擔架", "雪橇", "雪地摩托", "水上摩托",
+                "滑板", "長板", "電動單車", "電動滑板車", "共享單車", "坦克", "裝甲車", "航空母艦", "驅逐艦", "護衛艦",
+                "拖斗車", "叉車", "剷車", "吊機", "工程車", "清障車", "加油車", "衛星", "火箭", "太空梭"
+            ],
+            landmark: [
+                "中環IFC", "大佛", "海洋公園", "迪士尼樂園", "獅子山", "尖沙咀鐘樓", "維多利亞港", "太平山頂", "大帽山", "昂坪360",
+                "金紫荊廣場", "西九文化區", "大館", "車公廟", "黃大仙廟", "南丫島", "長洲", "坪洲", "大澳", "梅窩",
+                "淺水灣", "赤柱市場", "香港仔避風塘", "廟街", "女人街", "波鞋街", "雀鳥市場", "花墟", "金魚街", "玉器市場",
+                "西九龍站", "赤鱲角機場", "港珠澳大橋", "青馬大橋", "汀九橋", "昂船洲大橋", "紅磡隧道", "東區海底隧道", "西區海底隧道", "獅子山隧道",
+                "跑馬地馬場", "沙田馬場", "香港體育館", "啟德體育園", "香港大球場", "香港藝術館", "香港博物館", "太空館", "科學館", "文化博物館",
+                "M+博物館", "故宮文化博物館", "濕地公園", "嘉道理農場", "米埔", "萬宜水庫", "東壩", "城門水塘", "薄扶林水塘", "大潭水塘",
+                "龍脊", "大東山", "鳳凰山", "馬鞍山", "飛鵝山", "望夫石", "新娘潭", "流水響", "海下灣", "東平洲",
+                "銅鑼灣SOGO", "海港城", "朗豪坊", "新城市廣場", "V Walk", "Yoho Mall", "太古廣場", "置地廣場", "時代廣場", "apm",
+                "希慎廣場", "K11 Musea", "愉景灣", "愉景新城", "黃埔號", "數碼港", "科學園", "中大天人合一", "港大校園", "理大紅磚牆",
+                "屏山文物徑", "龍躍頭文物徑", "吉慶圍", "曾大屋", "李鄭屋漢墓", "聖約翰座堂", "大包米", "上環西港城", "灣仔藍屋", "油麻地果欄",
+                "深水埗鴨寮街", "九龍城食街", "大坑銅鑼灣", "石澳", "布袋澳", "鯉魚門", "三家村", "赤徑", "塔門", "荔枝窩"
+            ],
+            mixed: []
+        };
+
+        const { mixed, ...rest } = database;
+        database.mixed = Object.values(rest).flat().filter(item => typeof item === 'string' && item !== "");
+
+        let currentPool = [];
+        let usedIndexes = [];
+
+        function startGame(category) {
+            currentPool = [...database[category]];
+            usedIndexes = [];
+            
+            document.getElementById('setup-screen').classList.add('hidden');
+            document.getElementById('game-screen').classList.remove('hidden');
+            
+            const categoryNames = {
+                celebrity: "名人",
+                fiction: "虛擬",
+                animal: "動物",
+                food: "美食",
+                daily: "生活",
+                transport: "交通",
+                landmark: "地標",
+                mixed: "隨機"
+            };
+            document.getElementById('category-label').innerText = categoryNames[category];
+            
+            nextWord();
+        }
+
+        function exitGame(event) {
+            if (event) event.stopPropagation();
+            document.getElementById('setup-screen').classList.remove('hidden');
+            document.getElementById('game-screen').classList.add('hidden');
+        }
+
+        function fitText(text) {
+            const el = document.getElementById('target-word');
+            el.innerText = text;
+            
+            let count = text.length;
+            let baseSize = 92 / count; 
+            
+            if (baseSize > 38) baseSize = 38; 
+            if (baseSize < 8) baseSize = 8; 
+
+            el.style.fontSize = baseSize + "vw";
+        }
+
+        function nextWord() {
+            const wordBox = document.getElementById('word-box');
+            const countdownEl = document.getElementById('countdown');
+
+            if (usedIndexes.length === currentPool.length) {
+                usedIndexes = [];
+            }
+
+            let randomIndex;
+            do {
+                randomIndex = Math.floor(Math.random() * currentPool.length);
+            } while (usedIndexes.includes(randomIndex));
+
+            usedIndexes.push(randomIndex);
+            const word = currentPool[randomIndex];
+
+            wordBox.classList.add('hidden');
+            countdownEl.classList.remove('hidden');
+            
+            setTimeout(() => {
+                countdownEl.classList.add('hidden');
+                fitText(word);
+                wordBox.classList.remove('hidden');
+            }, 400);
+        }
+
+        if ('wakeLock' in navigator) {
+            let wakeLock = null;
+            const requestWakeLock = async () => {
+                try {
+                    wakeLock = await navigator.wakeLock.request('screen');
+                } catch (err) {}
+            };
+            requestWakeLock();
+        }
+    </script>
+</body>
+</html>
